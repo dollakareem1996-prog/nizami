@@ -702,6 +702,7 @@ input,select,textarea{background:var(--p-cream);border-color:var(--line)!importa
         <button class="btn p" id="setLink" type="button">ربط</button>
         <button class="btn" id="setSyncNow" type="button">مزامنة الآن</button>
         <button class="btn" id="setUnlink" type="button">فكّ الربط على هذا الجهاز</button>
+        <button class="btn" id="setReset" type="button">🔄 جلب كل بياناتي من Google من جديد</button>
       </div>
       <div id="setMsg" class="acc-s" style="margin-top:10px;line-height:1.8"></div>
     </div>
@@ -2332,6 +2333,9 @@ $('#setLink').onclick = async ()=>{
   finally{ btn.disabled = false; }
 };
 $('#setSyncNow').onclick = async ()=>{ $('#setMsg').textContent = 'جارٍ المزامنة…'; await nizami.sync(); const e = nizami.lastError(); $('#setMsg').textContent = e ? errMsg(e) : 'تمت المزامنة.'; renderSettings(); };
+$('#setReset').onclick = async ()=>{ if(!confirm('أجلب كل بياناتكِ من حسابكِ على Google وأستبدل بها النسخة التي على هذا الجهاز؟ (التعديلات غير المرفوعة تُرفع أولاً)')) return;
+  $('#setMsg').textContent = 'جارٍ جلب كل البيانات…';
+  try{ const n = await nizami.resetFromServer(); $('#setMsg').textContent = `تم ✓ جُلب ${n} سجلاً من حسابكِ.`; render(); }catch(e){ $('#setMsg').textContent = errMsg(e); } };
 $('#setUnlink').onclick = ()=>{ if(!confirm('فكّ الربط على هذا الجهاز؟ تبقى البيانات في حسابكِ على Google.')) return; nizami.unlink(); renderSettings(); $('#setMsg').textContent = 'فُكّ الربط على هذا الجهاز.'; };
 $('#impBtn').onclick = ()=>{ if(!nizami.cfg().token){ $('#impMsg').textContent = 'اربطي البرنامج بحسابكِ أولاً (القسم أعلاه).'; return; } $('#impFile').click(); };
 $('#impFile').addEventListener('change', async e=>{

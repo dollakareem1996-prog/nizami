@@ -215,6 +215,21 @@
       return { first: !!j.first, token: cfg.token };
     } catch (e) { cfg = prev; throw e; }
   }
+  async function resetFromServer() {
+    if (!cfg.url || !cfg.token) throw { code: 'unlinked' };
+    if (!navigator.onLine) throw { code: 'offline' };
+    while (queue.length) {                      // ارفعي التعديلات المعلّقة أولاً حتى لا تضيع
+      const batch = queue.slice(0, 40); await api('push', { ops: batch });
+      const sent = new Set(batch.map(b => b.path + '|' + b.updated)); queue = queue.filter(q => !sent.has(q.path + '|' + q.updated)); save(K.queue, queue);
+    }
+    const j = await api('pull', { since: '' });
+    const fresh = {};
+    (j.docs || []).forEach(d => { fresh[d.path] = d.deleted ? { deleted: true, updated: d.updated } : { data: d.data, updated: d.updated }; });
+    docs = fresh; save(K.docs, docs);
+    cfg.lastPull = j.now; save(K.cfg, cfg);
+    notify(null); setStatus('ok');
+    return Object.values(docs).filter(r => !r.deleted).length;
+  }
   function unlink() { cfg = {}; save(K.cfg, cfg); setStatus('unlinked'); }
 
   function findMeta(data, id) {
@@ -249,7 +264,7 @@
   }
 
   window.nizami = {
-    api, sync, link, unlink, importZip, getBlob,
+    api, sync, link, unlink, importZip, getBlob, resetFromServer,
     cfg: () => cfg, pending: () => queue.length, status: () => statusNow, lastError: () => lastErr,
     exportAll: () => ({ docs: Object.fromEntries(Object.entries(docs).filter(([, r]) => !r.deleted).map(([p, r]) => [p, r.data])) })
   };
