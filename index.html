@@ -2333,14 +2333,20 @@ $('#setLink').onclick = async ()=>{
   finally{ btn.disabled = false; }
 };
 $('#setSyncNow').onclick = async ()=>{ $('#setMsg').textContent = 'جارٍ المزامنة…'; await nizami.sync(); const e = nizami.lastError(); $('#setMsg').textContent = e ? errMsg(e) : 'تمت المزامنة.'; renderSettings(); };
-$('#setReset').onclick = async ()=>{ if(!confirm('أجلب كل بياناتكِ من حسابكِ على Google وأستبدل بها النسخة التي على هذا الجهاز؟ (التعديلات غير المرفوعة تُرفع أولاً)')) return;
-  $('#setMsg').textContent = 'جارٍ جلب كل البيانات…';
+async function fullReload(){
+  $('#setMsg').textContent = 'جارٍ جلب كل البيانات من حسابكِ…';
   try{
     if(typeof nizami.resetFromServer === 'function'){ const n = await nizami.resetFromServer(); $('#setMsg').textContent = `تم ✓ جُلب ${n} سجلاً من حسابكِ.`; render(); return; }
     if(nizami.pending()) await nizami.sync();
     const c = JSON.parse(localStorage.getItem('nz-cfg')||'{}'); c.lastPull = ''; localStorage.setItem('nz-cfg', JSON.stringify(c));
     localStorage.removeItem('nz-docs'); location.reload();
-  }catch(e){ $('#setMsg').textContent = errMsg(e); } };
+  }catch(e){ $('#setMsg').textContent = errMsg(e); }
+}
+let resetArmed = false;
+$('#setReset').onclick = ()=>{ if(!resetArmed){ resetArmed = true; $('#setReset').textContent = '⚠️ اضغطي مرة ثانية للتأكيد'; setTimeout(()=>{ resetArmed = false; $('#setReset').textContent = '🔄 جلب كل بياناتي من Google من جديد'; }, 5000); return; }
+  resetArmed = false; $('#setReset').textContent = '🔄 جلب كل بياناتي من Google من جديد'; fullReload(); };
+/* إصلاح تلقائي لمرة واحدة: يجلب كل البيانات من الحساب على الأجهزة المربوطة */
+setTimeout(()=>{ try{ if(window.nizami && nizami.cfg().url && nizami.cfg().token && navigator.onLine && localStorage.getItem('nz-fullpull')!=='3'){ localStorage.setItem('nz-fullpull','3'); fullReload(); } }catch(e){} }, 1500);
 $('#setUnlink').onclick = ()=>{ if(!confirm('فكّ الربط على هذا الجهاز؟ تبقى البيانات في حسابكِ على Google.')) return; nizami.unlink(); renderSettings(); $('#setMsg').textContent = 'فُكّ الربط على هذا الجهاز.'; };
 $('#impBtn').onclick = ()=>{ if(!nizami.cfg().token){ $('#impMsg').textContent = 'اربطي البرنامج بحسابكِ أولاً (القسم أعلاه).'; return; } $('#impFile').click(); };
 $('#impFile').addEventListener('change', async e=>{
