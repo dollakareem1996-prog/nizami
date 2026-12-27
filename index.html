@@ -1003,7 +1003,7 @@ input,select,textarea{background:var(--p-cream);border-color:var(--line)!importa
 </div>
 
 <script src="jszip.min.js"></script>
-<script src="nizami-core.js"></script>
+<script src="nizami-core.js?v=3"></script>
 <script>
 const TYPES = {
   lecture:{n:'محاضرة',c:'--c-lecture'},
@@ -2335,7 +2335,12 @@ $('#setLink').onclick = async ()=>{
 $('#setSyncNow').onclick = async ()=>{ $('#setMsg').textContent = 'جارٍ المزامنة…'; await nizami.sync(); const e = nizami.lastError(); $('#setMsg').textContent = e ? errMsg(e) : 'تمت المزامنة.'; renderSettings(); };
 $('#setReset').onclick = async ()=>{ if(!confirm('أجلب كل بياناتكِ من حسابكِ على Google وأستبدل بها النسخة التي على هذا الجهاز؟ (التعديلات غير المرفوعة تُرفع أولاً)')) return;
   $('#setMsg').textContent = 'جارٍ جلب كل البيانات…';
-  try{ const n = await nizami.resetFromServer(); $('#setMsg').textContent = `تم ✓ جُلب ${n} سجلاً من حسابكِ.`; render(); }catch(e){ $('#setMsg').textContent = errMsg(e); } };
+  try{
+    if(typeof nizami.resetFromServer === 'function'){ const n = await nizami.resetFromServer(); $('#setMsg').textContent = `تم ✓ جُلب ${n} سجلاً من حسابكِ.`; render(); return; }
+    if(nizami.pending()) await nizami.sync();
+    const c = JSON.parse(localStorage.getItem('nz-cfg')||'{}'); c.lastPull = ''; localStorage.setItem('nz-cfg', JSON.stringify(c));
+    localStorage.removeItem('nz-docs'); location.reload();
+  }catch(e){ $('#setMsg').textContent = errMsg(e); } };
 $('#setUnlink').onclick = ()=>{ if(!confirm('فكّ الربط على هذا الجهاز؟ تبقى البيانات في حسابكِ على Google.')) return; nizami.unlink(); renderSettings(); $('#setMsg').textContent = 'فُكّ الربط على هذا الجهاز.'; };
 $('#impBtn').onclick = ()=>{ if(!nizami.cfg().token){ $('#impMsg').textContent = 'اربطي البرنامج بحسابكِ أولاً (القسم أعلاه).'; return; } $('#impFile').click(); };
 $('#impFile').addEventListener('change', async e=>{
