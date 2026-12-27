@@ -9,6 +9,27 @@
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { setStatus('storage_full'); return false; } };
 
   let docs = load(K.docs, {});
+  /* تُحفظ البيانات في IndexedDB (مساحة كبيرة) بدل localStorage المشتركة مع برامجي الأخرى على نفس الموقع */
+  function kvDb() { return new Promise((res, rej) => { const r = indexedDB.open('nizami-data', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+  async function kvGet(k) { const d = await kvDb(); return new Promise((res, rej) => { const q = d.transaction('kv').objectStore('kv').get(k); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  async function kvPut(k, v) { const d = await kvDb(); return new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = () => res(true); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+  let persistOK = true, persistTimer = null;
+  async function persistDocs() {
+    try { await kvPut('docs', docs); persistOK = true; try { localStorage.removeItem(K.docs); } catch (e) {} }
+    catch (e) { persistOK = save(K.docs, docs); }
+    if (!persistOK && cfg.lastPull) { cfg.lastPull = ''; save(K.cfg, cfg); }   // لم تُحفظ؟ اجلبي كل شيء في المرة القادمة
+    return persistOK;
+  }
+  function persistSoon() { clearTimeout(persistTimer); persistTimer = setTimeout(persistDocs, 300); }
+  const ready = (async () => {
+    try {
+      const v = await kvGet('docs');
+      if (v && typeof v === 'object') for (const [p, r] of Object.entries(v)) { if (!docs[p] || (r.updated || '') > (docs[p].updated || '')) docs[p] = r; }
+    } catch (e) {}
+    if (!Object.values(docs).some(r => !r.deleted) && cfg.lastPull) { cfg.lastPull = ''; save(K.cfg, cfg); }  // لا بيانات على الجهاز: اجلبي كل شيء
+    await persistDocs();
+    setTimeout(() => notify(null), 0);
+  })();
   let queue = load(K.queue, []);
   let cfg = load(K.cfg, {});
   const listeners = [];
@@ -57,7 +78,7 @@
     docs[path] = deleted ? { deleted: true, updated: u } : { data: clone(data), updated: u };
     queue = queue.filter(q => q.path !== path);
     queue.push({ path, updated: u, deleted: !!deleted, data: deleted ? null : docs[path].data });
-    save(K.docs, docs); save(K.queue, queue);
+    persistSoon(); save(K.queue, queue);
     if (!silent) notify([path]);
     scheduleSync();
   }
@@ -105,6 +126,7 @@
   function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms == null ? 700 : ms); }
   async function sync() {
     if (syncing) return;
+    await ready;
     if (!cfg.url || !cfg.token) { setStatus('unlinked'); return; }
     if (!navigator.onLine) { setStatus('offline'); return; }
     syncing = true; setStatus('syncing');
@@ -127,8 +149,9 @@
           changed.push(d.path);
         }
       });
-      cfg.lastPull = j.now; save(K.cfg, cfg);
-      if (changed.length) { save(K.docs, docs); notify(changed); }
+      if (changed.length) notify(changed);
+      const ok = changed.length ? await persistDocs() : persistOK;
+      cfg.lastPull = ok ? j.now : ''; save(K.cfg, cfg);
       lastErr = null; setStatus('ok');
     } catch (e) {
       lastErr = e; setStatus(e.code === 'auth' ? 'auth' : (e.code === 'network' ? 'offline' : 'error'));
@@ -225,8 +248,8 @@
     const j = await api('pull', { since: '' });
     const fresh = {};
     (j.docs || []).forEach(d => { fresh[d.path] = d.deleted ? { deleted: true, updated: d.updated } : { data: d.data, updated: d.updated }; });
-    docs = fresh; save(K.docs, docs);
-    cfg.lastPull = j.now; save(K.cfg, cfg);
+    docs = fresh; const ok = await persistDocs();
+    cfg.lastPull = ok ? j.now : ''; save(K.cfg, cfg);
     notify(null); setStatus('ok');
     return Object.values(docs).filter(r => !r.deleted).length;
   }
